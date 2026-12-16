@@ -1,0 +1,27 @@
+{
+  "name": "grumble",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "dev": "trigger dev --profile default",
+    "typecheck": "tsc --noEmit",
+    "spike": "npm --prefix spike start",
+    "db:schema": "docker compose exec -T db psql -U grumble -d grumble -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/001_schema.sql"
+  },
+  "dependencies": {
+    "@trigger.dev/sdk": "^4.9.9",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@trigger.dev/build": "^4.9.9",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "trigger.dev": "^4.9.9",
+    "typescript": "^7.0.2"
+  }
+}

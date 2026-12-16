@@ -1,0 +1,6 @@
+.env
+node_modules
+reclamacoes.csv
+data/
+temas.csv
+fontes.csv
