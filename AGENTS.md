@@ -1,7 +1,7 @@
 # grumble: notes for coding agents
 
 grumble mines public conversations for recurring pain points, to find product ideas worth building.
-It is a personal project. Read this file first. For an experiment, read its Linear issue (LEV-27 to LEV-31), then `docs/experiments/README.md`.
+It is a personal project. Read this file first. For an experiment, read its Linear issue (LEV-27 to LEV-31), then the shared context document in Linear: https://linear.app/l3vi/document/contexto-dos-experimentos-lev-27-a-lev-31-2b5be65512a6
 
 ## Layout
 
@@ -12,7 +12,7 @@ It is a personal project. Read this file first. For an experiment, read its Line
 | `spike/experiments/` | One folder per experiment, named after its issue (`lev-28-embeddings/`). |
 | `src/` | The product pipeline (trigger.dev tasks). Not part of the experiments. |
 | `db/init/` | SQL run in order by `npm run db:schema`. Experiments add `0NN_lab_<name>.sql` (NN = issue number). |
-| `docs/adr/` | Architecture decisions. `docs/experiments/` holds the shared experiment context and the reports. |
+| `docs/adr/` | Architecture decisions. Experiment reports go to `docs/experiments/reports/`. |
 
 ## Commands (from the repo root)
 

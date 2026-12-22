@@ -37,4 +37,4 @@ Requer Node 20 ou mais novo. Não precisa de trigger.dev. Sem `FIRECRAWL_API_KEY
 
 - `lib/`: `env` (carrega o `.env` e a pasta de dados), `data` (tipos e leitura do que o spike salva), `llm` (chamada estruturada com reserva e cache), `embed` (embeddings: Ollama local ou Gemini) e `db` (Postgres com pgvector).
 - `SPIKE_DATA_DIR` no `.env` define a pasta de dados. Com caminho absoluto, várias worktrees usam a mesma coleta.
-- `experiments/`: um experimento por pasta (LEV-27 a LEV-31). Cada experimento é uma tarefa no Linear; o contexto comum fica em `../docs/experiments/README.md`.
+- `experiments/`: um experimento por pasta (LEV-27 a LEV-31). Cada experimento é uma tarefa no Linear; o contexto comum fica num documento do Linear ligado à LEV-2.
