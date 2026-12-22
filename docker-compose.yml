@@ -1,8 +1,8 @@
-# Local Postgres for development. Start with: docker compose up -d
+# Local Postgres (with pgvector) for development. Start with: docker compose up -d
 # Files in db/init/*.sql run once, the first time the volume is created.
 services:
   db:
-    image: postgres:17
+    image: pgvector/pgvector:pg17 # postgres:17 plus the pgvector extension
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-grumble}
@@ -19,5 +19,16 @@ services:
       timeout: 3s
       retries: 10
 
+  # Local embeddings, off by default. Only runs when asked: npm run embed:up / npm run embed:down.
+  # Not needed when EMBED_PROVIDER=gemini.
+  ollama:
+    image: ollama/ollama
+    profiles: ["embed"]
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - ollama:/root/.ollama
+
 volumes:
   pgdata:
+  ollama:

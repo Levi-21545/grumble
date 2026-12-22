@@ -32,3 +32,9 @@ Requer Node 20 ou mais novo. Não precisa de trigger.dev. Sem `FIRECRAWL_API_KEY
 - Provedor e modelo vêm do `.env`: `LLM_PROVIDER` (`anthropic` ou `gemini`), `LLM_MODEL` e `LLM_API_KEY`. São cerca de 14 chamadas por rodada.
 - `LLM_DELAY_MS` pausa entre lotes, pra não estourar o limite por minuto do plano grátis do Gemini.
 - Lotes recusados ou que não validam são pulados com um aviso.
+
+## Código compartilhado e experimentos
+
+- `lib/`: `env` (carrega o `.env` e a pasta de dados), `data` (tipos e leitura do que o spike salva), `llm` (chamada estruturada com reserva e cache), `embed` (embeddings: Ollama local ou Gemini) e `db` (Postgres com pgvector).
+- `SPIKE_DATA_DIR` no `.env` define a pasta de dados. Com caminho absoluto, várias worktrees usam a mesma coleta.
+- `experiments/`: um experimento por pasta (LEV-27 a LEV-31). Cada experimento é uma tarefa no Linear; o contexto comum fica em `../docs/experiments/README.md`.

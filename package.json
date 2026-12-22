@@ -11,7 +11,9 @@
     "dev": "trigger dev --profile default",
     "typecheck": "tsc --noEmit",
     "spike": "npm --prefix spike start",
-    "db:schema": "docker compose exec -T db psql -U grumble -d grumble -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/001_schema.sql"
+    "db:schema": "docker compose exec -T db sh -c 'for f in /docker-entrypoint-initdb.d/*.sql; do echo \"$f\"; psql -U grumble -d grumble -v ON_ERROR_STOP=1 -q -f \"$f\" || exit 1; done'",
+    "embed:up": "docker compose --profile embed up -d ollama && docker compose exec ollama ollama pull nomic-embed-text",
+    "embed:down": "docker compose stop ollama"
   },
   "dependencies": {
     "@trigger.dev/sdk": "^4.9.9",
