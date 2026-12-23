@@ -16,7 +16,7 @@
 // Carrega o .env da raiz do repo e a pasta de dados (SPIKE_DATA_DIR). Tem que vir primeiro.
 import { DATA_DIR } from "./lib/env";
 import { conversationKey, type RawItem } from "./lib/data";
-import { MODEL, PROVIDER, THEMES_FALLBACK_MODELS, THEMES_MODEL, callStructured, llmStats, pause, secs, usage } from "./lib/llm";
+import { MODEL, PROVIDER, THEMES_FALLBACK_MODELS, THEMES_MODEL, callStructured, llmStats, pause, secs, usage, usageByModel } from "./lib/llm";
 import Anthropic from "@anthropic-ai/sdk";
 import { Firecrawl } from "firecrawl";
 import { z } from "zod";
@@ -31,8 +31,18 @@ import { createHash } from "node:crypto";
 const HN_COMMENT_QUERIES = [
   "I wish there was", // 20
   "is there a tool that", // 48
+  // LEV-28 (23/12): frases parecidas, pra ter mais conversas diferentes. Rendimento no relatório.
+  "is there an app that",
+  "is there any tool",
+  "I have to manually",
+  "I still have to manually",
+  "I do this manually",
+  "I've been looking for a tool",
+  "does anyone know of a tool",
+  "my biggest pain point",
+  "the most tedious part",
 ];
-const HN_PER_QUERY = 40;
+const HN_PER_QUERY = 60;
 
 // Discussões "Ask HN" que pedem dores e ferramentas: o sinal mais forte do HN.
 // Pega as mais relevantes e lê só os comentários de primeiro nível.
@@ -42,16 +52,24 @@ const ASK_HN_QUERIES = [
   "tool you wish existed", // 40
   "biggest pain point", // 35
   "what do you still do manually", // 29
+  // LEV-28 (23/12): as três de cima só acham uma discussão grande cada; estas acham várias.
+  "how do you manage",
+  "how do you handle",
+  "how do you organize",
+  "how do you keep track of",
+  "what tools do you use",
+  "what app do you wish",
 ];
 
 // Fontes ligadas. Reviews e busca web renderam pouco na rodada de 16/12 (1 a 6 dores a cada
 // 100 textos) e ficam desligadas. Reviews voltam quando a gente mirar um nicho específico.
 // O Reddit liga pelo .env (REDDIT_ENABLED=1).
 const SOURCES_ON = { web: false, appstore: false, googleplay: false };
-const ASK_HN_THREADS_PER_QUERY = 4;
-const ASK_HN_COMMENTS_PER_THREAD = 25;
+// Muitas discussões com poucos comentários de cada: mais comentários da mesma discussão não somam vozes.
+const ASK_HN_THREADS_PER_QUERY = 8;
+const ASK_HN_COMMENTS_PER_THREAD = 15;
 const ASK_HN_MIN_COMMENTS = 30;
-// Só discussões a partir desta data: demandas e jeitos de resolver mudaram muito (LLMs, remoto etc.)
+// Só discussões e comentários a partir desta data: demandas e jeitos de resolver mudaram muito (LLMs, remoto etc.)
 const ASK_HN_SINCE = "2023-01-01";
 
 // Busca na web com Firecrawl: frases de desejo fora do HN. Funciona sem chave (limite menor);
@@ -212,12 +230,14 @@ async function getJson<T>(url: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+const hnSince = Math.floor(new Date(ASK_HN_SINCE).getTime() / 1000);
+
 async function collectHnComments(): Promise<RawItem[]> {
   const items: RawItem[] = [];
   for (const q of HN_COMMENT_QUERIES) {
     const data = await getJson<{
-      hits: { objectID: string; created_at: string; comment_text: string | null; story_title: string | null }[];
-    }>(`${HN}/search_by_date?tags=comment&hitsPerPage=${HN_PER_QUERY}&query=${encodeURIComponent(`"${q}"`)}`);
+      hits: { objectID: string; created_at: string; comment_text: string | null; story_title: string | null; story_id: number | null }[];
+    }>(`${HN}/search_by_date?tags=comment&hitsPerPage=${HN_PER_QUERY}&numericFilters=created_at_i>${hnSince}&query=${encodeURIComponent(`"${q}"`)}`);
     for (const h of data.hits) {
       if (!h.comment_text) continue;
       items.push({
@@ -227,6 +247,7 @@ async function collectHnComments(): Promise<RawItem[]> {
         context: h.story_title ?? "",
         text: stripHtml(h.comment_text),
         origin: `hn: ${q}`,
+        ...(h.story_id ? { thread: String(h.story_id) } : {}),
       });
     }
   }
@@ -240,7 +261,7 @@ async function collectAskHn(): Promise<RawItem[]> {
   const seen = new Set<string>();
   for (const q of ASK_HN_QUERIES) {
     const data = await getJson<{ hits: { objectID: string; title: string; num_comments: number | null }[] }>(
-      `${HN}/search?tags=ask_hn&hitsPerPage=20&numericFilters=created_at_i>${Math.floor(new Date(ASK_HN_SINCE).getTime() / 1000)}&query=${encodeURIComponent(q)}`,
+      `${HN}/search?tags=ask_hn&hitsPerPage=20&numericFilters=created_at_i>${hnSince}&query=${encodeURIComponent(q)}`,
     );
     const threads = data.hits
       .filter((h) => (h.num_comments ?? 0) >= ASK_HN_MIN_COMMENTS && !seen.has(h.objectID))
@@ -257,6 +278,7 @@ async function collectAskHn(): Promise<RawItem[]> {
           context: t.title,
           text: stripHtml(c.text),
           origin: `ask-hn: ${q}`,
+          thread: t.objectID,
         });
       }
     }
@@ -664,6 +686,7 @@ async function main() {
   const grouped = new Set(themeRows.flatMap((x) => x.th.item_indexes));
   console.log(`Temas: ${themeRows.length} em ${THEMES_FILE} (${grouped.size} de ${pains.length} dores se repetem; o resto é cauda longa).`);
   console.log(`Tokens: ${usage.input} de entrada, ${usage.output} de saída.`);
+  for (const [m, u] of Object.entries(usageByModel)) console.log(`  ${m}: ${u.attempts} tentativas, ${u.input} de entrada, ${u.output} de saída`);
   const errs = Object.entries(llmStats.errors).map(([k, v]) => `${v}x ${k}`).join(", ") || "nenhum";
   console.log(
     `Provedor: ${llmStats.calls} chamadas, média ${secs(llmStats.ms / Math.max(1, llmStats.calls))}; erros: ${errs}; ` +
