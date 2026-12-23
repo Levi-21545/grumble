@@ -38,6 +38,19 @@ function requireEnv(name: string): string {
 // ---------- LLM (mesma chamada pros dois provedores) ----------
 
 export const usage = { input: 0, output: 0 };
+// O mesmo gasto separado por modelo: cada modelo tem a sua cota diária.
+export const usageByModel: Record<string, { attempts: number; input: number; output: number }> = {};
+function track(model: string, input = 0, output = 0, attempts = 0) {
+  const row = (usageByModel[model] ??= { attempts: 0, input: 0, output: 0 });
+  row.attempts += attempts;
+  row.input += input;
+  row.output += output;
+  usage.input += input;
+  usage.output += output;
+}
+
+// Sem isto, uma conexão que trava deixa o script parado pra sempre.
+const TIMEOUT_MS = 300_000; // os modelos de temas chegam a levar 90s
 
 // Cada lote que deu certo fica salvo em arquivo: se a rodada cair no meio, a próxima continua de onde parou.
 // Cada script usa o seu arquivo (setLlmCacheFile), pra agentes em paralelo não escreverem no mesmo.
@@ -56,7 +69,8 @@ function cache(): Record<string, unknown> {
 
 // Erros passageiros: modelo sobrecarregado, limite de taxa, falha do servidor.
 function isTransient(err: unknown): boolean {
-  const status = (err as { status?: number }).status;
+  const { status, name, message } = err as { status?: number; name?: string; message?: string };
+  if (status === undefined && /abort|timeout|timed out|fetch failed/i.test(`${name} ${message}`)) return true;
   return status === 429 || status === 500 || status === 502 || status === 503 || status === 504 || status === 529;
 }
 
@@ -100,7 +114,7 @@ export async function callStructured<S extends z.ZodType>(
       } catch (err) {
         if (!isTransient(err)) throw err;
         lastErr = err;
-        const status = String((err as { status?: number }).status);
+        const status = String((err as { status?: number }).status ?? "timeout/rede");
         llmStats.errors[status] = (llmStats.errors[status] ?? 0) + 1;
         console.warn(`    ${m}: erro ${status} depois de ${secs(Date.now() - t0)} (${new Date().toLocaleTimeString()}), tentando de novo...`);
       }
@@ -115,8 +129,9 @@ export async function callOnce<S extends z.ZodType>(
   input: string,
   model: string,
 ): Promise<z.infer<S> | null> {
+  track(model, 0, 0, 1);
   if (PROVIDER === "anthropic") {
-    const client = new Anthropic({ apiKey: API_KEY });
+    const client = new Anthropic({ apiKey: API_KEY, timeout: TIMEOUT_MS });
     const r = await client.messages.parse({
       model,
       max_tokens: 16000,
@@ -124,20 +139,19 @@ export async function callOnce<S extends z.ZodType>(
       system,
       messages: [{ role: "user", content: input }],
     });
-    usage.input += r.usage.input_tokens;
-    usage.output += r.usage.output_tokens;
+    track(model, r.usage.input_tokens, r.usage.output_tokens);
     return r.stop_reason === "refusal" ? null : (r.parsed_output as z.infer<S> | null);
   }
 
-  const ai = new GoogleGenAI({ apiKey: API_KEY });
+  const ai = new GoogleGenAI({ apiKey: API_KEY, httpOptions: { timeout: TIMEOUT_MS } });
   const { $schema: _ignored, ...jsonSchema } = z.toJSONSchema(schema) as Record<string, unknown>;
   const r = await ai.models.generateContent({
     model,
     contents: input,
     config: { systemInstruction: system, responseMimeType: "application/json", responseJsonSchema: jsonSchema },
   });
-  usage.input += r.usageMetadata?.promptTokenCount ?? 0;
-  usage.output += r.usageMetadata?.candidatesTokenCount ?? 0;
+  // Os tokens de raciocínio também contam como saída.
+  track(model, r.usageMetadata?.promptTokenCount, (r.usageMetadata?.candidatesTokenCount ?? 0) + (r.usageMetadata?.thoughtsTokenCount ?? 0));
   try {
     const parsed = schema.safeParse(JSON.parse(r.text ?? ""));
     return parsed.success ? parsed.data : null;
