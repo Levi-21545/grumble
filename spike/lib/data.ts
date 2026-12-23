@@ -11,6 +11,7 @@ export type RawItem = {
   text: string; // only the snippet; never the author's name
   wishOnly?: boolean; // reviews: kept only with an "I miss this" tone
   origin?: string; // the query, subreddit or app that brought it, to measure yield
+  thread?: string; // id of the discussion in the source (HN story id), when the source has one
 };
 
 // One extracted pain, as stored in DATA_DIR/pains.json ({ rawHash, pains }).
@@ -35,6 +36,8 @@ export function conversationKey(it: RawItem): string {
       return it.link;
     }
   }
+  // The same HN thread can arrive through Ask HN and through a comment search: one conversation.
+  if ((it.source === "hn-comment" || it.source === "ask-hn") && it.thread) return `hn:${it.thread}`;
   if (it.source === "hn-comment" || it.source === "ask-hn" || it.source === "reddit") return `${it.source}:${it.context}`;
   return `${it.source}:${it.text.slice(0, 60)}`;
 }
