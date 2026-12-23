@@ -19,16 +19,5 @@ services:
       timeout: 3s
       retries: 10
 
-  # Local embeddings, off by default. Only runs when asked: npm run embed:up / npm run embed:down.
-  # Not needed when EMBED_PROVIDER=gemini.
-  ollama:
-    image: ollama/ollama
-    profiles: ["embed"]
-    ports:
-      - "${OLLAMA_PORT:-11434}:11434"
-    volumes:
-      - ollama:/root/.ollama
-
 volumes:
   pgdata:
-  ollama:
