@@ -118,14 +118,15 @@ async function judge(store: Store, need: Need, found: Candidate[]) {
   return r.products.filter((p) => found[p.index] && norm(p.name) && norm(found[p.index].name + found[p.index].text).includes(norm(p.name)));
 }
 
-export async function findSupply(store: Store, need: Need, searches: Searches): Promise<Supply> {
+// everySource: never stop early, so that several niches can be compared over the same sources (LEV-30).
+export async function findSupply(store: Store, need: Need, searches: Searches, { everySource = false } = {}): Promise<Supply> {
   const products = new Map<string, Product>();
   const runs: SourceRun[] = [];
   const solving = () => [...products.values()].filter((p) => p.fit === "solves").length;
 
   for (const source of ["producthunt", "alternativeto", "web"] as const) {
-    if (solving() >= CROWDED) break;
-    if (source === "web" && solving() >= FEW) break;
+    if (!everySource && solving() >= CROWDED) break;
+    if (!everySource && source === "web" && solving() >= FEW) break;
     const query = source === "web" ? searches.web : searches.catalog;
     let found: Candidate[];
     try {
