@@ -12,6 +12,8 @@ With self-promotion out of the count, a normalized sentence as the embedded text
 - Before the check, the grades of the 10 largest groups are **not better** than in round 1.
 - The new collection brought more pains, but not more repetition.
 
+> **Correction, added after the first version.** The examples in the check prompt came from the data. One of them described two members of the SSL group, the winner. I tested 25 groups again with neutral examples: the SSL group stayed complete, and 21 of 24 answers were the same. The 3 others kept more. See "The prompt examples came from the data" in section 4. **All the numbers in this report still come from the old prompt.**
+
 ## 2. What was done
 
 1. **Collect.** 19 searches: the 14 that gave 15 or more pains per 100 texts in round 1, and 5 new phrases. The six weak ones are out.
@@ -39,9 +41,10 @@ npx tsx experiments/lev-28-embeddings/round-2/extract.ts        # collection, tr
 npx tsx experiments/lev-28-embeddings/round-2/compare.ts        # the two texts at 10 thresholds (Ollama only if there are new pains)
 npx tsx experiments/lev-28-embeddings/round-2/run.ts            # groups, check, voices, database
 npx tsx experiments/lev-28-embeddings/round-2/check-round-1.ts  # the same check on round 1's groups
+npx tsx experiments/lev-28-embeddings/round-2/retest.ts         # 25 groups again, with neutral examples
 ```
 
-Verified: two full re-runs with an invalid LLM key and Ollama stopped gave the same output, files and ids, with 0 LLM calls. Deleting `raw.json` or `llm-answers.json` in `round-2/` means paying again.
+Verified: two full re-runs with an invalid LLM key and Ollama stopped gave the same output, files and ids, with 0 LLM calls. The stored checks came from the old check prompt. The code now has the new one, so any new group would be read with it. Deleting `raw.json`, `checks.json` or `llm-answers.json` in `round-2/` means paying again.
 
 ```sql
 -- Final groups, best first
@@ -211,11 +214,63 @@ A 3 here says that the pain is the same. It does not say that the pain is import
 
 LEV-30 needs a pain that crosses niches. Neither does: all the voices are technical people.
 
+### The prompt examples came from the data
+
+I wrote the prompts after reading some of the pains, and I used them as examples. That was a mistake: an example can push the model to the answer.
+
+| Prompt | Example | Matches in the data | What it can affect |
+|---|---|---|---|
+| Check | "Same pain": certificates renewed by hand on a NAS, and automatic renewal that fails on a mail server | Two of the three SSL texts | **The only group with 3 voices** |
+| Check | "Different pain": a PDF with no dark mode, and a PDF that cannot be signed | [Dark mode](https://news.ycombinator.com/item?id=46560110) and [signing](https://news.ycombinator.com/item?id=38769440) | The PDF groups, which were emptied |
+| Extraction | `pain_sentence`: getting transactions out of a bank without downloading files | The [bank text](https://news.ycombinator.com/item?id=48477196), whose sentence came out very similar | The bank pair, which groups with the sentence at 0.80 but not with `pain` |
+| Extraction | "compile a Rust project" and "npm package", as names to keep | Two pains about compiling and one about npm | Probably little: their sentences do not copy the example |
+| Extraction | Self-promotion, "false": "I recently found X, it is good enough" | The same [bank text](https://news.ycombinator.com/item?id=48477196) | Its flag. The model still said "true"; the proof check in code corrected it |
+| Extraction | Self-promotion, "true": "I built my own tool" | [One text](https://news.ycombinator.com/item?id=46596793) with these words | Its flag, which was already right before I added the example |
+
+The extraction prompt did not change, because that would mean paying for all of it again. The check prompt now has examples about a choir, and no pain in either round is about that.
+
+**The retest.** One call, same model, neutral examples, 25 groups that I chose before the call. It is stored apart, in `checks-retest.json`. The original answers, the database and the result did not change.
+
+| Group (threshold 0.80) | Pains | Original: kept | Retest: kept | |
+|---|---|---|---|---|
+| **SSL certificates** | 3 | **3** | **3** | same |
+| Markdown to a site | 2 | 2 | 2 | same |
+| Row limits | 2 | 2 | 2 | same |
+| AI code needs checking | 7 | 2 | the same 2 | same |
+| Isolating apps and agents | 3 | 2 | the same 2 | same |
+| Exporting old chats | 2 | 2 | 2 | same |
+| Bank transactions | 2 | 2 | 2 | same |
+| Disaster recovery | 3 | 2 | the same 2 | same |
+| Shift schedules | 3 | 2 | the same 2 | same |
+| Understanding a codebase (`pain` text) | 4 | 3 | the same 3 | same |
+| Bluetooth devices | 3 | 0 | 0 | same |
+| **Downloading documentation** | 2 | 0 | **2** | different |
+| **PDF tools** | 3 | 0 | **2** (signing, redacting) | different |
+| Checking an AI analysis (a pair I made by hand) | 2 | not asked | 2 | - |
+| Mixed: agent swarms | 4 | 0 | **2** (one is self-promotion) | different |
+| Mixed: AI agents that run alone | 4 | 0 | 0 | same |
+| Mixed: password managers | 3 | 0 | 0 | same |
+| Mixed: JSON | 3 | 0 | 0 | same |
+| Mixed: SVG | 3 | 0 | 0 | same |
+| Mixed: system and network measures | 3 | 0 | 0 | same |
+| Mixed: context, long tasks, scheduled jobs | 3 | 0 | 0 | same |
+| Mixed: e-mail search and login | 2 | 0 | 0 | same |
+| Mixed: screen colors and brightness | 2 | 0 | 0 | same |
+| Mixed: Wi-Fi networks | 2 | 0 | 0 | same |
+| Mixed: Wi-Fi names and SSH | 2 | 0 | 0 | same |
+
+What this says:
+
+- **The SSL group does not depend on the example.** Two other facts agree. The embeddings alone, before any LLM check, already put exactly these three texts together, with the highest similarity of all the groups (0.926). And the grade 3 comes from my own reading of the three texts.
+- **The check is consistent, but not fully.** 21 of 24 answers are the same. No group that was kept lost a member.
+- **The 3 differences all keep more.** The PDF one fits the leak, because the old example said that PDF pains are different. The other two may be normal variation. With one run I cannot separate the prompt from chance.
+- **So 6 groups is probably a low count.** With the new answers, documentation and PDF would also have 2 independent voices, which makes 8. I did not ask again about most of the emptied groups, so there may be more. No retested group reached 3 voices except the two that already had them.
+
 ### Is the check right?
 
-- I read its answers for all 75 groups. Most reasons are correct. I would have kept about 2 to 4 more pairs, for example [these](https://news.ycombinator.com/item?id=47854705) [two](https://news.ycombinator.com/item?id=41910433) about downloading documentation.
+- I read its answers for all 75 groups. Most reasons are correct. I would have kept about 2 to 4 more pairs, for example [these](https://news.ycombinator.com/item?id=47854705) [two](https://news.ycombinator.com/item?id=41910433) about downloading documentation. The retest kept them.
 - On round 1 it kept the two pairs I had found by hand (bank transactions, database diagrams). For technical documentation it left one conversation only, the same conclusion as the owner.
-- It keeps only **one** core per group. In group 1, a [second](https://news.ycombinator.com/item?id=50968777) [real pair](https://news.ycombinator.com/item?id=40892163) (checking an AI analysis by hand) was lost.
+- It keeps only **one** core per group. In group 1, a [second](https://news.ycombinator.com/item?id=50968777) [real pair](https://news.ycombinator.com/item?id=40892163) (checking an AI analysis by hand) was lost. Alone, in the retest, it was kept.
 - It is not fully consistent. It kept a pair about Rust in round 1 and removed the same pair in round 2, where the wording was different.
 
 ## 5. What did not work
@@ -225,6 +280,7 @@ LEV-30 needs a pain that crosses niches. Neither does: all the voices are techni
 - **Triage reads only the first 400 characters**, as in round 1. In 203 of 864 comments the searched phrase comes after about that point, so some pains are probably lost. I kept it to stay comparable.
 - **Changing two fields in one prompt.** The `pain` text of round 2 comes from the new prompt too, and 11 of 321 use the "When I..." form. So it is not exactly the `pain` text of round 1.
 - **One themes model never answered, and one does not exist.** `gemini-3.8-flash` failed 4 of 4 times. `gemini-3-flash`, in the fallback list of `.env`, returns 404 and should be removed or corrected. All the checks came from `gemini-3.6-flash`.
+- **Examples from the data in the prompts.** See section 4.
 - **A network failure** stopped the run for some hours. No answer was lost.
 - **No niches in this round.** Round 1 showed that the horizontal flag is not reliable on HN, so I did not spend calls on it.
 
@@ -233,12 +289,12 @@ LEV-30 needs a pain that crosses niches. Neither does: all the voices are techni
 | Model | Used for | Attempts | Answers | Tokens in / out |
 |---|---|---|---|---|
 | gemini-3.1-flash-lite (main) | triage, extraction | 54 | 53 | 187,362 / 60,784 |
-| gemini-3.6-flash (themes) | the check | 13 | 12 | 52,916 / 92,061 |
+| gemini-3.6-flash (themes) | the check, and the retest (2 attempts, 1 answer) | 15 | 13 | 58,831 / 103,272 |
 | gemini-3.8-flash (themes) | the check | 4 | 0 | 0 / 0 |
 | gemini-3-flash (themes) | the check | 1 | 0 | 0 / 0 |
 
 - Main model: 54 attempts, in the budget of 40 to 60. 3 of them were prompt tests whose answers were not used.
-- Themes models: 18 attempts, with a limit of 20.
+- Themes models: 20 attempts, with a limit of 20. Nothing is left for another test.
 - Embeddings: 1,284, local and free (642 texts, done twice because I moved round 2 to its own tables). Firecrawl: 0 credits.
 
 ## 7. Recommendation
@@ -248,7 +304,7 @@ LEV-30 needs a pain that crosses niches. Neither does: all the voices are techni
 | Change | Pipeline? | Why |
 |---|---|---|
 | **Self-promotion flag** | **Yes** | It costs no extra call, and 18 of 21 flags were right. It changes the ranking: 5 of 15 groups fell below 3 voices. Keep the proof check in code, and keep the flagged pains as a sign of supply. |
-| **LLM that can only remove** | **Yes** | This is what makes the groups clean. It costs 3 calls for 75 groups. Always store the reason, and count voices after it. Next step: let it report a second core, so that a real pair is not lost. |
+| **LLM that can only remove** | **Yes, with care** | This is what makes the groups clean, and the SSL group passed the retest. But at the limit its answers change (3 of 24), and it removes too much more often than too little. It costs 3 calls for 75 groups. Always store the reason, count voices after it, never use examples from the data, and ask twice before a group is emptied. Next step: let it report a second core, so that a real pair is not lost. |
 | **Normalized sentence** | **Not yet** | It avoids the biggest mixed groups, but the final result is almost the same. Keep the field, because it costs nothing and is easy to read. Do not replace `pain` until a test with more repetition shows a gain. |
 
 What this means next:

@@ -16,17 +16,17 @@ let attemptsNow = 0;
 
 const used = (kind: Kind) => Object.values(spend).filter((s) => s.kind === kind).reduce((n, s) => n + s.attempts, 0);
 
-export async function ask<S extends z.ZodType>(kind: Kind, schema: S, system: string, input: string): Promise<z.infer<S>> {
+export async function ask<S extends z.ZodType>(kind: Kind, schema: S, system: string, input: string, only?: string): Promise<z.infer<S>> {
   const key = createHash("sha1").update(`${system}\n${input}`).digest("hex");
   if (answers[key]) {
     fromCache++;
     return answers[key].result as z.infer<S>;
   }
-  // Main model: 3 tries, no fallback, so every pain comes from the same model. Themes: each model once,
+  // "only" asks one model, at most twice. Main model: 3 tries, no fallback, so every pain comes from the same model. Themes: each model once,
   // then once more. A model name that does not exist (404) is tried only once ever.
   const themes = [...new Set([THEMES_MODEL, ...THEMES_FALLBACK_MODELS])].filter((m) => m !== MODEL && !spend[m]?.errors["404"])
     .sort((a, b) => (spend[b]?.answers ?? 0) - (spend[a]?.answers ?? 0)); // the one that has been answering goes first
-  const plan = kind === "main" ? [MODEL, MODEL, MODEL] : [...themes, ...themes];
+  const plan = only ? [only, only] : kind === "main" ? [MODEL, MODEL, MODEL] : [...themes, ...themes];
   if (!plan.length) throw new Error("No themes model is configured apart from the main one.");
   for (const [i, model] of plan.entries()) {
     if (used(kind) >= MAX_ATTEMPTS[kind]) throw new Error(`Budget reached: ${used(kind)} attempts on "${kind}" models.`);
