@@ -39,10 +39,10 @@ type Pain = { id: number; key: string; who: string; pain: string; conversation: 
 // and it stops before writing anything when pains.json is no longer the collection those groups came from.
 async function stopIfCollectionChanged(keys: string[]) {
   const { rows } = await db().query(
-    "select count(*)::int as missing from lab.pains where to_jsonb(pains) ->> 'round' is distinct from '2' and pain_key <> all($1)", [keys]);
+    "select count(*)::int as missing from lab.pains where pain_key <> all($1)", [keys]);
   if (rows[0].missing > 0) {
     throw new Error(`${DATA_DIR}/pains.json lacks ${rows[0].missing} pains that round 1 stored. Nothing was changed. ` +
-      "Restore the round 1 pains.json, or write the new collection as its own round (see round-2/).");
+      "Restore the round 1 pains.json, or keep the new collection as its own round (see round-2/).");
   }
 }
 

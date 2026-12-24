@@ -22,13 +22,15 @@ export async function ask<S extends z.ZodType>(kind: Kind, schema: S, system: st
     fromCache++;
     return answers[key].result as z.infer<S>;
   }
-  // Main model: 3 tries, no fallback, so every pain comes from the same model. Themes: each model once, then once more.
-  const themes = [...new Set([THEMES_MODEL, ...THEMES_FALLBACK_MODELS])].filter((m) => m !== MODEL);
+  // Main model: 3 tries, no fallback, so every pain comes from the same model. Themes: each model once,
+  // then once more. A model name that does not exist (404) is tried only once ever.
+  const themes = [...new Set([THEMES_MODEL, ...THEMES_FALLBACK_MODELS])].filter((m) => m !== MODEL && !spend[m]?.errors["404"])
+    .sort((a, b) => (spend[b]?.answers ?? 0) - (spend[a]?.answers ?? 0)); // the one that has been answering goes first
   const plan = kind === "main" ? [MODEL, MODEL, MODEL] : [...themes, ...themes];
   if (!plan.length) throw new Error("No themes model is configured apart from the main one.");
   for (const [i, model] of plan.entries()) {
     if (used(kind) >= MAX_ATTEMPTS[kind]) throw new Error(`Budget reached: ${used(kind)} attempts on "${kind}" models.`);
-    if (i > 0) await new Promise((r) => setTimeout(r, kind === "main" ? 15_000 : 5_000));
+    if (i > 0) await new Promise((r) => setTimeout(r, i % 2 ? 20_000 : 90_000));
     const row = (spend[model] ??= { kind, attempts: 0, answers: 0, input: 0, output: 0, errors: {} });
     row.attempts++;
     attemptsNow++;
@@ -45,8 +47,9 @@ export async function ask<S extends z.ZodType>(kind: Kind, schema: S, system: st
         problem = "";
       }
     } catch (err) {
-      if (!isTransient(err)) throw err;
-      problem = String((err as { status?: number }).status ?? "timeout");
+      const { status } = err as { status?: number };
+      if (!isTransient(err) && status !== 404) throw err;
+      problem = String(status ?? "timeout");
     } finally {
       row.input += usageByModel[model].input - before.input;
       row.output += usageByModel[model].output - before.output;
