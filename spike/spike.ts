@@ -16,6 +16,7 @@
 // Carrega o .env da raiz do repo e a pasta de dados (SPIKE_DATA_DIR). Tem que vir primeiro.
 import { DATA_DIR } from "./lib/env";
 import { conversationKey, type RawItem } from "./lib/data";
+import { getJson, searchAskHn, searchHnComments } from "./lib/hn";
 import { MODEL, PROVIDER, THEMES_FALLBACK_MODELS, THEMES_MODEL, callStructured, llmStats, pause, secs, usage, usageByModel } from "./lib/llm";
 import Anthropic from "@anthropic-ai/sdk";
 import { Firecrawl } from "firecrawl";
@@ -219,70 +220,17 @@ async function cached(name: string, collect: () => Promise<RawItem[]>): Promise<
   return items;
 }
 
-const HN = "https://hn.algolia.com/api/v1";
-
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  if (!res.ok) {
-    const body = (await res.text().catch(() => "")).slice(0, 300);
-    throw Object.assign(new Error(`${res.status} em ${url}${body ? ` -> ${body}` : ""}`), { status: res.status });
-  }
-  return (await res.json()) as T;
-}
-
-const hnSince = Math.floor(new Date(ASK_HN_SINCE).getTime() / 1000);
-
 async function collectHnComments(): Promise<RawItem[]> {
   const items: RawItem[] = [];
-  for (const q of HN_COMMENT_QUERIES) {
-    const data = await getJson<{
-      hits: { objectID: string; created_at: string; comment_text: string | null; story_title: string | null; story_id: number | null }[];
-    }>(`${HN}/search_by_date?tags=comment&hitsPerPage=${HN_PER_QUERY}&numericFilters=created_at_i>${hnSince}&query=${encodeURIComponent(`"${q}"`)}`);
-    for (const h of data.hits) {
-      if (!h.comment_text) continue;
-      items.push({
-        source: "hn-comment",
-        link: `https://news.ycombinator.com/item?id=${h.objectID}`,
-        date: h.created_at.slice(0, 10),
-        context: h.story_title ?? "",
-        text: stripHtml(h.comment_text),
-        origin: `hn: ${q}`,
-        ...(h.story_id ? { thread: String(h.story_id) } : {}),
-      });
-    }
-  }
+  for (const q of HN_COMMENT_QUERIES) items.push(...(await searchHnComments(q, HN_PER_QUERY, ASK_HN_SINCE)));
   return items;
 }
 
-type HnNode = { id: number; created_at: string; text: string | null; children: HnNode[] };
-
 async function collectAskHn(): Promise<RawItem[]> {
-  const items: RawItem[] = [];
+  const options = { threads: ASK_HN_THREADS_PER_QUERY, comments: ASK_HN_COMMENTS_PER_THREAD, minComments: ASK_HN_MIN_COMMENTS, since: ASK_HN_SINCE };
   const seen = new Set<string>();
-  for (const q of ASK_HN_QUERIES) {
-    const data = await getJson<{ hits: { objectID: string; title: string; num_comments: number | null }[] }>(
-      `${HN}/search?tags=ask_hn&hitsPerPage=20&numericFilters=created_at_i>${hnSince}&query=${encodeURIComponent(q)}`,
-    );
-    const threads = data.hits
-      .filter((h) => (h.num_comments ?? 0) >= ASK_HN_MIN_COMMENTS && !seen.has(h.objectID))
-      .slice(0, ASK_HN_THREADS_PER_QUERY);
-    for (const t of threads) {
-      seen.add(t.objectID);
-      const tree = await getJson<HnNode>(`${HN}/items/${t.objectID}`);
-      for (const c of tree.children.slice(0, ASK_HN_COMMENTS_PER_THREAD)) {
-        if (!c.text) continue;
-        items.push({
-          source: "ask-hn",
-          link: `https://news.ycombinator.com/item?id=${c.id}`,
-          date: c.created_at.slice(0, 10),
-          context: t.title,
-          text: stripHtml(c.text),
-          origin: `ask-hn: ${q}`,
-          thread: t.objectID,
-        });
-      }
-    }
-  }
+  const items: RawItem[] = [];
+  for (const q of ASK_HN_QUERIES) items.push(...(await searchAskHn(q, options, seen)));
   return items;
 }
 
@@ -463,19 +411,6 @@ async function collectGooglePlay(niche: string, app: App): Promise<RawItem[]> {
     }
   }
   return items;
-}
-
-function stripHtml(s: string): string {
-  return s
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&#x27;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&amp;/g, "&")
-    .replace(/&gt;/g, ">")
-    .replace(/&lt;/g, "<")
-    .replace(/&#x2F;/g, "/")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 // ---------- Pré-filtro sem LLM ----------

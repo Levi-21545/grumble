@@ -10,7 +10,7 @@
 // Run (from spike/):  npx tsx experiments/lev-28-embeddings/run.ts
 // Look at the members of every threshold, with no LLM and nothing saved in lab.clusters:  ... run.ts --preview
 import { DATA_DIR } from "../../lib/env";
-import { conversationKey, loadPains, type PainRecord } from "../../lib/data";
+import { conversationKey, loadPains, redact, type PainRecord } from "../../lib/data";
 import { closeDb, db, toVector } from "../../lib/db";
 import { EMBED_MODEL_LABEL, embed } from "../../lib/embed";
 import { llmStats, setLlmCacheFile, usageByModel } from "../../lib/llm";
@@ -30,14 +30,24 @@ mkdirSync(OUT, { recursive: true });
 setLlmCacheFile(`${OUT}/llm-cache.json`);
 
 const sha1 = (s: string) => createHash("sha1").update(s).digest("hex");
-// Texts sometimes quote someone's handle or e-mail: never store it.
-const redact = (s: string) => s.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email]").replace(/(^|[\s(])(@|\/?u\/)[\w-]{2,}/g, "$1[user]");
 
 type Pain = { id: number; key: string; who: string; pain: string; conversation: string; link: string; record: PainRecord };
 
 // ---------- 1. Load the pains ----------
 
+// This script is round 1 (round 2 is in round-2/). LEV-29 and LEV-30 read its groups, so it never deletes a pain,
+// and it stops before writing anything when pains.json is no longer the collection those groups came from.
+async function stopIfCollectionChanged(keys: string[]) {
+  const { rows } = await db().query(
+    "select count(*)::int as missing from lab.pains where pain_key <> all($1)", [keys]);
+  if (rows[0].missing > 0) {
+    throw new Error(`${DATA_DIR}/pains.json lacks ${rows[0].missing} pains that round 1 stored. Nothing was changed. ` +
+      "Restore the round 1 pains.json, or keep the new collection as its own round (see round-2/).");
+  }
+}
+
 async function loadIntoDb(): Promise<Pain[]> {
+  await stopIfCollectionChanged(loadPains().map((p) => sha1(`${p.item.link}|${p.who}|${p.pain}`)));
   const pains = new Map<string, Pain>();
   for (const p of loadPains()) {
     const key = sha1(`${p.item.link}|${p.who}|${p.pain}`);
@@ -52,8 +62,6 @@ async function loadIntoDb(): Promise<Pain[]> {
     );
     pains.set(key, { id: Number(rows[0].id), key, who: p.who, pain: redact(p.pain), conversation, link: p.item.link, record: p });
   }
-  // Pains of an older collection leave the table (their vectors and memberships go with them).
-  await db().query("delete from lab.pains where pain_key <> all($1)", [[...pains.keys()]]);
   return [...pains.values()];
 }
 

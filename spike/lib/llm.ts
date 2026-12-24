@@ -68,7 +68,7 @@ function cache(): Record<string, unknown> {
 }
 
 // Erros passageiros: modelo sobrecarregado, limite de taxa, falha do servidor.
-function isTransient(err: unknown): boolean {
+export function isTransient(err: unknown): boolean {
   const { status, name, message } = err as { status?: number; name?: string; message?: string };
   if (status === undefined && /abort|timeout|timed out|fetch failed/i.test(`${name} ${message}`)) return true;
   return status === 429 || status === 500 || status === 502 || status === 503 || status === 504 || status === 529;

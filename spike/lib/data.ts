@@ -26,6 +26,10 @@ export type PainRecord = {
   item: RawItem;
 };
 
+// Texts sometimes quote someone's handle or e-mail: never store it.
+export const redact = (s: string) =>
+  s.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email]").replace(/(^|[\s(])(@|\/?u\/)[\w-]{2,}/g, "$1[user]");
+
 // A "conversation": the site (web), the thread (HN, Reddit) or the review itself.
 // Count distinct conversations, not pains, to measure how many voices share a pain.
 export function conversationKey(it: RawItem): string {
