@@ -74,9 +74,13 @@ const Extraction = z.object({
   ),
 });
 
-// The flag only stands when its proof really is in the text.
-const letters = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-const proven = (quote: string, text: string) => !/^(none|unknown)?$/.test(letters(quote)) && letters(text.slice(0, EXTRACT.chars)).includes(letters(quote));
+// The flag only stands when its proof really is in the text: the model sometimes invents one.
+// Links are ignored (HN shortens them) and a proof stitched with "..." is checked piece by piece.
+const letters = (s: string) => s.toLowerCase().replace(/https?:\/\/\S+/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+function proven(quote: string, text: string): boolean {
+  const pieces = quote.split(/\.{3}|…/).map(letters).filter(Boolean);
+  return pieces.length > 0 && !/^(none|unknown)$/.test(pieces[0]) && pieces.every((p) => letters(text.slice(0, EXTRACT.chars)).includes(p));
+}
 
 async function collect(): Promise<RawItem[]> {
   const file = `${DIR}/raw.json`;
