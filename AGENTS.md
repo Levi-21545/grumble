@@ -20,6 +20,7 @@ It is a personal project. Read this file first. For an experiment, read its Line
 - `npm run embed:up` starts local embeddings (native Ollama app, which uses the Mac GPU; install it from https://ollama.com/download) and pulls `nomic-embed-text` the first time. `npm run embed:down` stops it. Stop it when you are done.
 - `npm run spike` runs the prototype (from `spike/`, after `npm install` there).
 - `npm --prefix spike run typecheck` typechecks the spike and experiments. Run it before you commit.
+- `npm test` runs the tests of `src/` (`node:test`, needs Node 22.18+, no network). `src/trigger/arctic-shift-health.ts` checks daily, in production, whether Arctic Shift is back: look for the run tag `arctic-shift:up`.
 - Run an experiment with `cd spike && npx tsx experiments/<folder>/<script>.ts`.
 
 ## Configuration

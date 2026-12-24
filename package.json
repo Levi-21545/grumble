@@ -10,6 +10,7 @@
     "db:down": "docker compose down",
     "dev": "trigger dev --profile default",
     "typecheck": "tsc --noEmit",
+    "test": "node --test \"src/**/*.test.ts\"",
     "spike": "npm --prefix spike start",
     "db:schema": "docker compose exec -T db sh -c 'for f in /docker-entrypoint-initdb.d/*.sql; do echo \"$f\"; psql -U grumble -d grumble -v ON_ERROR_STOP=1 -q -f \"$f\" || exit 1; done'",
     "embed:up": "sh scripts/embed.sh up",
